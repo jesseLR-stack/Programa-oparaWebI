@@ -1,80 +1,134 @@
-# Loja Web com banco de dados — Programação para Web I
+# Loja Web — PostgreSQL, Filters, Listeners e Codespaces
 
-Aplicação Web de comércio eletrônico (Servlets 4.0 / JSP / JSTL) adaptada da **Prova 2**
-para usar **banco de dados PostgreSQL via JDBC**, em vez dos repositórios em memória.
+**Disciplina:** Programação para Web I
+**Aluno:** Jesse _(substitua pelo nome completo)_
 
-## O que mudou em relação à Prova 2
+## Descrição
 
-| Antes (memória) | Agora (banco de dados) |
+E-commerce em Java Web (Servlets 4.0, JSP, EL/JSTL, JDBC) que continua o projeto das
+atividades anteriores. Nesta etapa:
+
+- os dados ficam no **PostgreSQL** e são acessados por **DAOs** (`UsuarioDAO`, `ProdutoDAO`, `PedidoDAO`) criados pela `ConnectionFactory`;
+- o usuário autenticado (`usuarioLogado`) e o carrinho (`carrinho`) ficam na **HttpSession**;
+- o acesso às páginas é controlado por **Servlet Filters** (`EncodingFilter` → `AutenticacaoFilter` → Servlet);
+- **Listeners** registram a data de início da aplicação, testam o banco e contam as sessões ativas;
+- o **fechamento do pedido** grava `pedido` e `pedido_item` em uma única **transação JDBC**.
+
+## Estrutura
+
+```
+pom.xml
+Dockerfile / docker-compose.yml        # PostgreSQL 16 + Tomcat 9
+.devcontainer/devcontainer.json        # configuração do GitHub Codespaces
+src/main/java/br/edu/ifto/web/
+├── config/ConnectionFactory.java      # nova conexão a cada chamada (nunca guardada em sessão/contexto)
+├── config/DatabaseInitializer.java    # listener: cria tabelas e dados iniciais
+├── dao/UsuarioDAO.java                # login consultando o banco (somente usuários ativos)
+├── dao/ProdutoDAO.java                # produtos ativos
+├── dao/PedidoDAO.java                 # pedido + itens em transação (commit/rollback)
+├── filter/EncodingFilter.java         # UTF-8
+├── filter/AutenticacaoFilter.java     # protege os recursos, redireciona para /login
+├── listener/AplicacaoListener.java    # ServletContextListener: inicioAplicacao + teste do PostgreSQL
+├── listener/SessaoListener.java       # HttpSessionListener: sessoesAtivas (AtomicInteger)
+├── model/ ...                         # Usuario, Produto, Carrinho, ItemCarrinho, Pedido, PedidoItem
+├── service/CarrinhoService.java       # obtém/cria o carrinho da sessão
+└── servlet/ ...                       # Login, Logout, Produto, Carrinho, CarrinhoItem, Checkout, Pedido
+src/main/resources/db/schema.sql       # tabelas usuario, produto, pedido, pedido_item + dados de teste
+src/main/webapp/WEB-INF/web.xml        # ordem dos filtros e listeners
+src/main/webapp/WEB-INF/views/*.jsp    # páginas (sem SQL nas JSPs)
+```
+
+## Banco de dados
+
+| Tabela | Colunas |
 |---|---|
-| `ProdutoMemoriaRepository` (lista fixa) | `ProdutoDAO` → tabela `produto` |
-| `UsuarioMemoriaRepository` (senha em texto puro) | `UsuarioDAO` → tabela `usuario` (senha em hash SHA-256) |
-| Carrinho só na `HttpSession` | Usuário logado: carrinho gravado na tabela `carrinho_item` (continua lá após logout/novo login). Visitante: carrinho na sessão, transferido para o banco ao fazer login. |
+| `usuario` | id, nome, email, senha (hash SHA-256), ativo |
+| `produto` | id, nome, descricao, preco, ativo |
+| `pedido` | id, usuario_id → usuario, data_hora, total |
+| `pedido_item` | id, pedido_id → pedido, produto_id → produto, quantidade, preco_unitario |
 
-Estrutura nova em `loja-web-sessao-starter/src/main`:
+As tabelas e os dados de teste são criados automaticamente quando a aplicação sobe.
 
-```
-java/br/edu/ifto/web/
-├── config/ConnectionFactory.java     # conexão JDBC (variáveis DB_URL, DB_USER, DB_PASSWORD)
-├── config/DatabaseInitializer.java   # @WebListener: cria tabelas e dados iniciais ao subir
-├── dao/ProdutoDAO.java
-├── dao/UsuarioDAO.java
-├── dao/CarrinhoDAO.java
-├── dao/DAOException.java
-├── service/CarrinhoService.java      # regra: carrinho no banco (logado) ou na sessão (visitante)
-└── util/SenhaUtil.java               # hash SHA-256 das senhas
-resources/db/schema.sql               # script SQL (tabelas + dados iniciais)
-```
+## Executar no GitHub Codespaces
 
-Todas as consultas usam `PreparedStatement` (evita SQL injection) e
-try-with-resources (fecha conexões automaticamente).
+1. No repositório: **Code → Codespaces → Create codespace on main**.
+2. Aguarde a criação. O `.devcontainer` instala Java 17, Maven e Docker e executa
+   `docker compose up -d --build`, que:
+   - **compila** a aplicação (`mvn package` dentro da imagem);
+   - **inicia o PostgreSQL** (container `loja-web-db`);
+   - **inicia o Tomcat 9** com a aplicação na raiz `/` (container `loja-web-app`).
 
-## Endpoints
+   Acompanhe com `docker compose logs -f app` até aparecer `Conexão com o PostgreSQL OK`.
+3. Abra a aba **Ports**, clique com o botão direito na porta **8080** →
+   **Port Visibility → Public**. Copie o endereço (`https://<codespace>-8080.app.github.dev`).
+4. Teste o endereço em uma **janela anônima** antes de enviar.
 
-| Método | URL | Descrição |
+Se precisar reiniciar: `docker compose up -d --build`. Para compilar só o código: `mvn package`.
+
+### Outras formas de executar
+
+- **Docker local:** `docker compose up --build` e acesse http://localhost:8080
+- **Tomcat 9 próprio:** crie o banco (`CREATE USER loja PASSWORD 'loja'; CREATE DATABASE loja OWNER loja;`),
+  rode `mvn package` e implante `target/loja-web.war`. Outro banco/usuário: variáveis `DB_URL`, `DB_USER`, `DB_PASSWORD`.
+
+## Credenciais de teste
+
+| E-mail | Senha | Situação |
 |---|---|---|
-| GET | `/` | Página inicial |
-| GET | `/produtos` | Lista os produtos do banco |
-| GET | `/carrinho` | Mostra o carrinho |
-| DELETE | `/carrinho` | Limpa o carrinho |
-| POST | `/carrinho/itens` (`id`) | Adiciona produto (404 se não existir, 400 se id inválido) |
-| DELETE | `/carrinho/itens?id=N` | Remove produto do carrinho |
-| GET/POST | `/login` | Formulário / autenticação |
-| GET | `/logout` | Encerra a sessão |
+| jesse@email.com | 1234567 | ativo |
+| maria@email.com | 1234567 | ativo |
+| inativo@email.com | 1234567 | inativo (login recusado) |
 
-Usuário de teste: **jesse@email.com** / senha **1234567**.
+## Endpoints principais
 
-## Como executar
+| Método | URL | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/` | público | Página inicial ("Olá, Nome", data de início e sessões ativas no rodapé) |
+| GET/POST | `/login` | público | Formulário / autenticação no PostgreSQL |
+| GET | `/logout` | público | Invalida a sessão |
+| GET | `/assets/*` | público | CSS |
+| GET | `/produtos` | protegido | Produtos ativos do banco |
+| GET | `/carrinho` | protegido | Carrinho da sessão |
+| DELETE | `/carrinho` | protegido | Limpa o carrinho |
+| POST | `/carrinho/itens` (`id`) | protegido | Adiciona produto |
+| DELETE | `/carrinho/itens?id=N` | protegido | Remove produto |
+| GET | `/checkout` | protegido | Conferência do pedido |
+| POST | `/pedidos` | protegido | Confirma o pedido (transação) |
+| GET | `/pedidos` | protegido | Confirmação e histórico de pedidos |
 
-### Opção 1 — GitHub Codespaces
+Recursos protegidos acessados sem login redirecionam para `/login`.
 
-1. No GitHub: **Code → Codespaces → Create codespace on main**.
-2. O `.devcontainer` instala Java 17, Maven e Docker e executa `docker compose up -d --build`
-   automaticamente (PostgreSQL + Tomcat 9).
-3. Abra a aba **Ports** e acesse a porta **8080**. Para deixar o acesso público,
-   clique com o botão direito na porta → **Port Visibility → Public**.
+## Como testar o fechamento do pedido
 
-### Opção 2 — Docker local
-
-```bash
-docker compose up --build
-```
-
-Acesse http://localhost:8080 (ou http://localhost:8080/loja-web-sessao).
-
-### Opção 3 — Tomcat próprio (NetBeans, IntelliJ, Eclipse)
-
-1. Crie o banco no PostgreSQL:
-   ```sql
-   CREATE USER loja PASSWORD 'loja';
-   CREATE DATABASE loja OWNER loja;
-   ```
-2. `cd loja-web-sessao-starter && mvn package` e implante `target/loja-web-sessao.war` num Tomcat 9.
-3. As tabelas são criadas automaticamente na primeira inicialização.
-   Para usar outro banco/usuário, defina as variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`.
-
-## Consultando o banco
+1. Entre com `jesse@email.com` / `1234567`.
+2. Em **Produtos**, adicione alguns itens (clicar duas vezes no mesmo produto aumenta a quantidade).
+3. No **Carrinho**, clique em **Finalizar compra** (`GET /checkout`).
+4. Confira nome, e-mail, itens, quantidades, subtotais e total; clique em **Confirmar pedido** (`POST /pedidos`).
+5. A página de confirmação mostra o número do pedido; o carrinho fica vazio.
+6. Verifique os registros no banco:
 
 ```bash
-docker compose exec db psql -U loja -d loja -c "SELECT * FROM produto;"
+docker compose exec db psql -U loja -d loja -c "SELECT * FROM pedido ORDER BY id DESC;"
+docker compose exec db psql -U loja -d loja -c "SELECT * FROM pedido_item ORDER BY id DESC;"
 ```
+
+**Teste de falha (rollback):** com itens no carrinho, remova do banco um produto que não esteja em
+nenhum pedido (ex.: `docker compose exec db psql -U loja -d loja -c "DELETE FROM produto WHERE id = 3;"`
+depois de adicionar o Teclado) e confirme o pedido. A gravação de `pedido_item` falha, o `PedidoDAO`
+executa `rollback()`, nenhum pedido é gravado e o carrinho é preservado. O produto volta ao reiniciar a aplicação.
+
+## Testes realizados
+
+| Teste | Resultado esperado |
+|---|---|
+| Login com usuário do PostgreSQL | redireciona para `/` com "Olá, Jesse" |
+| Login inválido (senha errada ou usuário inativo) | mensagem "E-mail ou senha inválida." |
+| Listagem de produtos | 5 produtos ativos vindos do banco (o inativo não aparece) |
+| `/produtos`, `/carrinho`, `/carrinho/itens`, `/checkout`, `/pedidos` sem login | 302 → `/login` |
+| Adicionar produtos ao carrinho | itens e contador no menu atualizados |
+| `/checkout` | dados do usuário, itens, subtotais e total corretos |
+| Confirmar pedido | registros novos em `pedido` e `pedido_item` |
+| Após sucesso | carrinho vazio |
+| Logout | sessão invalidada; páginas protegidas voltam a redirecionar |
+| Contador de sessões | aumenta ao criar e diminui ao invalidar sessões (testado com 50 sessões simultâneas) |
+| `/assets/css/style.css` sem login | 200 (não bloqueado pelo filtro) |

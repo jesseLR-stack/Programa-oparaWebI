@@ -6,6 +6,7 @@ services:
       POSTGRES_DB: loja
       POSTGRES_USER: loja
       POSTGRES_PASSWORD: loja
+      TZ: America/Araguaina
     ports:
       - "5432:5432"
     volumes:
@@ -18,8 +19,8 @@ services:
     restart: unless-stopped
 
   app:
-    build: ./loja-web-sessao-starter
-    container_name: loja-web-sessao
+    build: .
+    container_name: loja-web-app
     environment:
       DB_URL: jdbc:postgresql://db:5432/loja
       DB_USER: loja
