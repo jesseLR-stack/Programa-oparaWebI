@@ -13,6 +13,7 @@
     "8080": { "label": "Loja Web (Tomcat)", "onAutoForward": "openBrowser" },
     "5432": { "label": "PostgreSQL", "onAutoForward": "silent" }
   },
+  // Compila (mvn package dentro do Docker), sobe o PostgreSQL e o Tomcat
   "postStartCommand": "docker compose up -d --build",
   "customizations": {
     "vscode": {

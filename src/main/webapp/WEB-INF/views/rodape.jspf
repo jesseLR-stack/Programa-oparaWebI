@@ -1,0 +1,10 @@
+<%-- Rodapé comum: dados mantidos no ServletContext pelos listeners --%>
+<footer>
+    <div class="container">
+        Programação para Web I
+        <div class="rodape-info">
+            <span>Aplicação iniciada em: <strong><c:out value="${applicationScope.inicioAplicacao}"/></strong></span>
+            <span>Sessões ativas: <strong><c:out value="${applicationScope.sessoesAtivas}"/></strong></span>
+        </div>
+    </div>
+</footer>
