@@ -1,7 +1,7 @@
 # Loja Web — PostgreSQL, Filters, Listeners e Codespaces
 
 **Disciplina:** Programação para Web I
-**Aluno:** Jesse _(substitua pelo nome completo)_
+**Aluno:** Jessé Lustosa Barreira Rocha
 
 ## Descrição
 
